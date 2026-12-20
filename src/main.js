@@ -1,6 +1,7 @@
 import { createApp } from "vue";
 import VueKonva from "vue-konva";
 import App from "./App.vue";
+import "./lib/fonts.js";
 import "./index.css";
 import "./App.css";
 import { createPrinterContext, PrinterContextKey } from "./printerContext.js";

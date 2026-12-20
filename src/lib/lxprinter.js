@@ -15,7 +15,10 @@ const OP_TIMEOUT_MS = 6000; // per discovery operation
 // Small gap between raster packets. The reference driver paces at ~20ms; in the
 // browser the awaited write queue already provides back-pressure, so a short
 // delay is enough to avoid overflowing the printer's BLE buffer.
-const INTER_PACKET_DELAY_MS = 4;
+const INTER_PACKET_DELAY_MS = 60;
+// When the printer reports "buffer full / paused" (0x08) we hold off sending
+// for this long, extended by every further 0x08.
+const PAUSE_HOLD_MS = 3000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -97,6 +100,7 @@ export class LXPrinter extends Printer {
     this.onDisconnected = () => {
       if (this._establishing) return; // handled by the discovery loop
       console.log("[LX] link lost — will reconnect on next print");
+      this._jobDone?.reject(new Error("Connection lost"));
       this._teardownSession();
       // "standby": link is down but the device is remembered, so the UI can
       // still offer Print and we reconnect silently in ensureConnected().
@@ -384,8 +388,16 @@ export class LXPrinter extends Printer {
         return await this.authStage2(msg);
       case 0x0b:
         return await this.authResult(msg);
-      case 0x02:
-        return this.setStatus(parseStatusMsg(msg));
+      case 0x02: {
+        const st = parseStatusMsg(msg);
+        this.setStatus(st);
+        if (this.status.state === "printing") {
+          if (st.noPaper) this.error("Printer is out of paper");
+          else if (st.overheat) this.error("Printer overheated");
+          else if (st.lowBatt) this.error("Printer battery is low");
+        }
+        return;
+      }
       case 0x05:
         return await this.retransmit(msg); // printer lost a line
       case 0x06:
@@ -408,14 +420,19 @@ export class LXPrinter extends Printer {
       return;
     }
     console.log(`Retransmitting line ${lineNo}`);
-    await this.send(line);
+    if (this._streaming) {
+      // Jump the queue: the stream loop sends this before its next line,
+      // instead of after every remaining line.
+      this._resend.add(lineNo);
+    } else {
+      await this.send(line);
+    }
   }
 
   onPaused(_msg) {
-    // The printer's buffer is full; it will resume on its own. The serialized
-    // write queue means our in-flight writes simply wait their turn, so there
-    // is nothing to do beyond noting it.
+    // Buffer full: hold the stream briefly so the printer can drain it.
     console.log("Printer paused (buffer full)");
+    this._pauseUntil = Date.now() + PAUSE_HOLD_MS;
   }
 
   async donePrinting(msg) {
@@ -427,9 +444,14 @@ export class LXPrinter extends Printer {
     );
 
     this.printLines = undefined;
-    this.setStatus({ state: "connected" });
+    this.setStatus({ state: "connected", sent: undefined, total: undefined });
+    this._jobDone?.resolve();
+    this._jobDone = undefined;
   }
 
+  // Resolves only when the printer reports the job finished (0x06). Rejects if
+  // the job fails, is cancelled, the link drops, or the printer never confirms.
+  // Callers (copies, batch) must await this so jobs never overlap.
   async print(img) {
     // Re-establish the link if it dropped while idle. Runs from a click, so a
     // user gesture is available; reconnecting a known device needs no chooser.
@@ -438,8 +460,14 @@ export class LXPrinter extends Printer {
     } catch (err) {
       console.dir(err);
       this.error("Reconnection failed");
-      return;
+      throw err;
     }
+
+    this._abort = false;
+    const finished = new Promise((resolve, reject) => {
+      this._jobDone = { resolve, reject };
+    });
+    finished.catch(() => {}); // the awaiting code below handles it
 
     try {
       this.setStatus({ state: "printing" });
@@ -465,17 +493,71 @@ export class LXPrinter extends Printer {
       await this.send(startMsg);
 
       // Stream the raster lines, paced to avoid overrunning the BLE buffer.
-      for (const line of this.printLines) {
-        await this.send(line);
-        if (INTER_PACKET_DELAY_MS > 0) await sleep(INTER_PACKET_DELAY_MS);
+      this._resend = new Set();
+      this._pauseUntil = 0;
+      this._streaming = true;
+      const total = this.printLines.length;
+      this.setStatus({ sent: 0, total });
+      try {
+        for (let i = 0; i < this.printLines.length; i++) {
+          if (this._abort) throw new Error("Cancelled");
+          if (!this.printLines) throw new Error("Connection lost");
+          // Honour pause requests from the printer.
+          while (Date.now() < this._pauseUntil) {
+            if (this._abort) throw new Error("Cancelled");
+            await sleep(50);
+          }
+          // Lines the printer asked for again go out first.
+          for (const n of this._resend) {
+            this._resend.delete(n);
+            const l = this.printLines?.[n];
+            if (l) {
+              await this.send(l);
+              await sleep(INTER_PACKET_DELAY_MS);
+            }
+          }
+          await this.send(this.printLines[i]);
+          if (i % 4 === 0 || i === total - 1) this.setStatus({ sent: i + 1, total });
+          if (INTER_PACKET_DELAY_MS > 0) await sleep(INTER_PACKET_DELAY_MS);
+        }
+      } finally {
+        this._streaming = false;
       }
-      // The printer acknowledges completion with a 0x06 message, handled in
-      // donePrinting(); state returns to "connected" there.
+
+      // Wait for the printer's own "done" message (handled in donePrinting).
+      const waitMs = Math.max(20000, total * 150 + 10000);
+      let timer;
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("The printer did not confirm the print")),
+          waitMs,
+        );
+      });
+      try {
+        await Promise.race([finished, timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (err) {
-      console.dir(err);
-      this.error("Print failed");
+      const cancelled = err?.message === "Cancelled";
+      if (!cancelled) {
+        console.dir(err);
+        this.error(`Print failed: ${err?.message || err}`);
+      }
       this.printLines = undefined;
-      this.setStatus({ state: "connected" });
+      this._jobDone = undefined;
+      this.setStatus({
+        state: this.dev?.gatt?.connected && this.sendChar ? "connected" : "standby",
+        sent: undefined,
+        total: undefined,
+      });
+      throw err;
     }
+  }
+
+  // Stop sending. The printer may still print what it already buffered.
+  cancel() {
+    this._abort = true;
+    this._jobDone?.reject(new Error("Cancelled"));
   }
 }

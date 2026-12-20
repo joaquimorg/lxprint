@@ -20,11 +20,11 @@ const props = defineProps({
 
 const fillWidth = computed(() => (props.level ? (26 * props.level) / 100 : 0));
 const fillColor = computed(() => {
-  if (props.charging) return "linear-gradient(90deg, #69d2ff, #52ffb8)";
-  if (!props.level) return "#5b6475";
-  if (props.level > 60) return "#52ffb8";
-  if (props.level > 20) return "#69d2ff";
-  return "#ff5f6d";
+  if (props.charging) return "#7cc48a";
+  if (!props.level) return "#5b574e";
+  if (props.level > 60) return "#7cc48a";
+  if (props.level > 20) return "#f2a93b";
+  return "#ef6a5b";
 });
 
 const levelLabel = computed(() => {
@@ -39,18 +39,17 @@ const levelLabel = computed(() => {
   align-items: center;
   gap: 10px;
   font-weight: 600;
-  color: #e8f0ff;
+  color: var(--text);
 }
 
 .battery-shell {
   position: relative;
   width: 32px;
   height: 14px;
-  border-radius: 4px;
-  border: 1px solid rgba(105, 210, 255, 0.4);
-  background: rgba(12, 18, 30, 0.85);
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  background: var(--field);
   overflow: hidden;
-  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.45);
 }
 
 .battery-fill {
@@ -65,7 +64,7 @@ const levelLabel = computed(() => {
   width: 3px;
   height: 8px;
   border-radius: 1px;
-  background: rgba(105, 210, 255, 0.5);
+  background: var(--line-strong);
 }
 
 .battery-shell.charging .battery-fill {
@@ -73,9 +72,8 @@ const levelLabel = computed(() => {
 }
 
 .battery-text {
-  font-size: 0.85em;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-family: var(--mono);
+  font-size: 0.8rem;
   color: var(--text-dim);
 }
 

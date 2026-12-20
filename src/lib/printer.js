@@ -1,4 +1,7 @@
 export class Printer extends EventTarget {
+  // Stop a print in progress. Drivers that can't stop mid-job do nothing.
+  cancel() {}
+
   setStatus(status) {
     this.status = { ...this.status, ...status };
     console.dir({ setStatus: this.status });

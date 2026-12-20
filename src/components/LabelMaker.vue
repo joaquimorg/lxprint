@@ -1,6 +1,29 @@
 <template>
   <div class="label-maker">
     <div class="label-toolbar">
+      <div class="label-tools label-file">
+        <button class="btn-icon" @click="openTemplates">Templates</button>
+        <span class="toolbar-sep" aria-hidden="true"></span>
+        <button class="btn-icon" @click="importJson">
+          <span class="icon" aria-hidden="true"><IconDownload class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
+          Import
+        </button>
+        <button class="btn-icon" @click="exportJson">
+          <span class="icon" aria-hidden="true"><IconUpload class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
+          Export
+        </button>
+        <button class="btn-icon" @click="requestReset">
+          <span class="icon" aria-hidden="true"><IconPlus class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
+          New
+        </button>
+        <span class="toolbar-sep" aria-hidden="true"></span>
+        <label class="prop-label" for="label-size">Label size</label>
+        <select id="label-size" v-model="labelSize">
+          <option v-for="opt in labelSizes" :key="opt.value" :value="opt.value">
+            {{ opt.label }}
+          </option>
+        </select>
+      </div>
       <div class="label-tools">
         <button class="btn-icon" @click="addText">
           <span class="icon" aria-hidden="true">
@@ -74,93 +97,29 @@
       </div>
       <div class="label-tools">
         <button class="btn-icon" @click="duplicateSelected">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <rect x="7" y="7" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.6" />
-              <rect x="4" y="4" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.6" />
-            </svg>
-          </span>
+          <span class="icon" aria-hidden="true"><IconCopy class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
           Duplicate
         </button>
         <button class="btn-icon" @click="deleteSelected">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M6 7h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-              <path d="M9 7V5h6v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-              <rect x="7" y="7" width="10" height="12" rx="2" stroke="currentColor" stroke-width="1.6" />
-            </svg>
-          </span>
+          <span class="icon" aria-hidden="true"><IconTrash class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
           Delete
         </button>
         <button class="btn-icon" @click="undo">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M3 3v5h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
+          <span class="icon" aria-hidden="true"><IconUndo class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
           Undo
         </button>
         <button class="btn-icon" @click="redo">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M21 3v5h-5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
+          <span class="icon" aria-hidden="true"><IconRedo class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
           Redo
         </button>
         <button class="btn-icon" @click="raiseSelected">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M12 6l5 6H7l5-6z" fill="currentColor" />
-              <path d="M7 16h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-            </svg>
-          </span>
+          <span class="icon" aria-hidden="true"><IconArrowUp class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
           Raise
         </button>
         <button class="btn-icon" @click="lowerSelected">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M12 18l-5-6h10l-5 6z" fill="currentColor" />
-              <path d="M7 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-            </svg>
-          </span>
+          <span class="icon" aria-hidden="true"><IconArrowDown class="lm" :size="16" animateOnHover triggerTarget="closest:button" /></span>
           Lower
         </button>
-      </div>
-      <div class="label-tools">
-        <button class="btn-icon" @click="importJson">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M12 4v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-              <path d="M8 10l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M5 18h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-            </svg>
-          </span>
-          Import
-        </button>
-        <button class="btn-icon" @click="exportJson">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <path d="M12 20V10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-              <path d="M8 14l4-4 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-              <path d="M5 6h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-            </svg>
-          </span>
-          Export
-        </button>
-        <button class="btn-icon" @click="requestReset">
-          <span class="icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none">
-              <rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.6" />
-              <path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-            </svg>
-          </span>
-          New
-        </button>
-      </div>
-      <div class="label-tools">
       </div>
     </div>
     <div class="label-workspace">
@@ -171,6 +130,7 @@
           :width="labelWidthPx"
           :height="labelHeightPx"
           :zoom="zoom"
+          :rulers="showRulers"
           @change-bitmap="setBitmap"
           @selection-change="onSelectionChange"
           @layout-change="scheduleAutosave"
@@ -197,11 +157,27 @@
           </button>
           <span class="zoom-divider" aria-hidden="true"></span>
           <button class="btn-icon" @click="resetZoom" title="Reset zoom">Reset</button>
+          <span class="zoom-divider" aria-hidden="true"></span>
+          <button class="btn-icon" :class="{ active: showRulers }" @click="showRulers = !showRulers" title="Show rulers in millimetres">Rulers</button>
         </div>
       </div>
       <div class="label-properties">
         <div class="prop-header">Properties</div>
-        <div v-if="selected">
+        <div v-if="selected" class="prop-align" role="group" aria-label="Align">
+          <span class="prop-label prop-align-label">Align to {{ selectionCount > 1 ? "selection" : "label" }}</span>
+          <button class="btn-icon prop-icon" title="Align left" @click="alignTo('left')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16"/><rect x="7" y="6" width="12" height="4" rx="1"/><rect x="7" y="14" width="8" height="4" rx="1"/></svg></button>
+          <button class="btn-icon prop-icon" title="Center horizontally" @click="alignTo('hcenter')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><rect x="5" y="6" width="14" height="4" rx="1"/><rect x="8" y="14" width="8" height="4" rx="1"/></svg></button>
+          <button class="btn-icon prop-icon" title="Align right" @click="alignTo('right')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v16"/><rect x="5" y="6" width="12" height="4" rx="1"/><rect x="9" y="14" width="8" height="4" rx="1"/></svg></button>
+          <button class="btn-icon prop-icon" title="Align top" @click="alignTo('top')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16"/><rect x="6" y="7" width="4" height="12" rx="1"/><rect x="14" y="7" width="4" height="8" rx="1"/></svg></button>
+          <button class="btn-icon prop-icon" title="Center vertically" @click="alignTo('vmiddle')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="8" width="4" height="8" rx="1"/></svg></button>
+          <button class="btn-icon prop-icon" title="Align bottom" @click="alignTo('bottom')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><rect x="6" y="5" width="4" height="12" rx="1"/><rect x="14" y="9" width="4" height="8" rx="1"/></svg></button>
+          <button class="btn-icon prop-icon" title="Spread horizontally (3 or more)" :disabled="selectionCount < 3" @click="spread('h')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16M20 4v16"/><rect x="10" y="7" width="4" height="10" rx="1"/></svg></button>
+          <button class="btn-icon prop-icon" title="Spread vertically (3 or more)" :disabled="selectionCount < 3" @click="spread('v')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16M4 20h16"/><rect x="7" y="10" width="10" height="4" rx="1"/></svg></button>
+        </div>
+        <div v-if="selected && selectionCount > 1" class="prop-empty">
+          {{ selectionCount }} elements selected. Drag to move them together, use the arrows to nudge, or align and spread them above.
+        </div>
+        <div v-else-if="selected">
           <div class="prop-grid prop-grid-4">
             <div class="prop-field">
               <label class="prop-label">X</label>
@@ -238,6 +214,9 @@
               <div class="prop-field">
                 <label class="prop-label">Font</label>
                 <select v-model="form.fontFamily" @change="applyForm">
+                <optgroup v-if="customFonts.length" label="My fonts">
+                  <option v-for="f in customFonts" :key="f.name" :value="f.family">{{ f.name }}</option>
+                </optgroup>
                 <optgroup label="Sans-Serif">
                   <option value="Inter, sans-serif">Inter</option>
                   <option value="Roboto, sans-serif">Roboto</option>
@@ -264,6 +243,8 @@
                   <option value="&quot;Comic Sans MS&quot;, cursive">Comic Sans</option>
                 </optgroup>
               </select>
+                <button class="btn-icon prop-action font-upload" @click="fontInput?.click()" title="Use your own .ttf, .otf or .woff2 font">Upload font…</button>
+                <input ref="fontInput" class="hidden-input" type="file" accept=".ttf,.otf,.woff,.woff2" @change="onFontPicked" />
               </div>
               <div class="prop-field">
                 <label class="prop-label">Size</label>
@@ -510,6 +491,13 @@
                 </div>
               </div>
             </div>
+            <div class="prop-grid prop-grid-2 prop-image-actions">
+              <label class="prop-check">
+                <input type="checkbox" v-model="form.imageInvert" @change="onImageFilterChange" />
+                Invert
+              </label>
+              <button class="btn-icon prop-action" @click="openModeCompare">Compare modes</button>
+            </div>
           </template>
 
           <template v-else-if="selected.type === 'barcode'">
@@ -611,10 +599,146 @@
     </div>
     <div v-if="showImportError" class="modal-backdrop" role="dialog" aria-modal="true">
       <div class="modal-card">
-        <div class="modal-title">Invalid JSON</div>
+        <div class="modal-title">Could not import</div>
         <div class="modal-body">{{ importErrorMessage }}</div>
         <div class="modal-actions">
           <button class="btn-icon" @click="closeImportError">OK</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="showTemplates" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="showTemplates = false">
+      <div class="modal-card tpl-card">
+        <div class="modal-title">Templates</div>
+        <div class="tpl-save">
+          <input type="text" v-model="tplName" placeholder="Name for the current label" @keydown.enter="saveCurrentTemplate" />
+          <button class="btn-icon btn-primary" :disabled="!tplName.trim()" @click="saveCurrentTemplate">Save current</button>
+        </div>
+        <div v-if="tplError" class="print-warn">{{ tplError }}</div>
+        <div v-if="prevDesign" class="tpl-recover">
+          <span>An earlier autosaved design ({{ prevDesign.elements.length }} elements) was replaced.</span>
+          <button class="btn-icon" @click="restorePrev">Restore it</button>
+        </div>
+        <div class="prop-section tpl-heading">Saved</div>
+        <div v-if="!savedTemplates.length" class="batch-none">Nothing saved yet.</div>
+        <div class="tpl-grid">
+          <div v-for="t in savedTemplates" :key="t.id" class="tpl-item">
+            <img v-if="t.thumb" :src="t.thumb" :alt="t.name" />
+            <div class="tpl-name">{{ t.name }}</div>
+            <div class="tpl-meta">{{ t.labelSize.replace("x", " × ") }} mm</div>
+            <div class="tpl-actions">
+              <button class="btn-icon" @click="loadTemplate(t)">Load</button>
+              <button class="btn-icon" @click="removeTemplate(t)" title="Delete this template">Delete</button>
+            </div>
+          </div>
+        </div>
+        <div class="prop-section tpl-heading">Starters</div>
+        <div class="tpl-grid">
+          <div v-for="t in starters" :key="t.id" class="tpl-item">
+            <div class="tpl-name">{{ t.name }}</div>
+            <div class="tpl-meta">{{ t.labelSize.replace("x", " × ") }} mm</div>
+            <div class="tpl-hint">{{ t.hint }}</div>
+            <div class="tpl-actions">
+              <button class="btn-icon" @click="loadTemplate(t)">Use</button>
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-icon" @click="showTemplates = false">Close</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="batchOpen" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="batchOpen = false">
+      <div class="modal-card batch-card">
+        <div class="modal-title">Batch print</div>
+        <div class="modal-body batch-sub">
+          Write <code v-pre>{{name}}</code> in any text, barcode or QR value, then paste a table whose first row has the
+          column names. Built in: <code v-pre>{{n}}</code> counter (<code v-pre>{{n:4}}</code> gives 0001),
+          <code v-pre>{{date}}</code>, <code v-pre>{{time}}</code>.
+        </div>
+        <div class="batch-vars">
+          <span v-if="!batchVars.names.length" class="batch-none">No variables in this label yet.</span>
+          <span
+            v-for="v in batchVars.names"
+            :key="v"
+            class="batch-chip"
+            :class="{ missing: batchText.trim() && !batchHeaderSet.has(v.toLowerCase()) }"
+          >{{ v }}</span>
+        </div>
+        <textarea
+          v-model="batchText"
+          class="batch-text"
+          rows="6"
+          spellcheck="false"
+          placeholder="name;price&#10;Apple;1,20&#10;Pear;1,35"
+        ></textarea>
+        <div class="batch-opts">
+          <label class="prop-field">
+            <span class="prop-label">Counter starts at</span>
+            <input type="number" min="0" v-model.number="batchStart" />
+          </label>
+          <label class="prop-field">
+            <span class="prop-label">Copies of each</span>
+            <input type="number" min="1" max="99" v-model.number="batchEach" />
+          </label>
+          <label v-if="!batchHasData" class="prop-field">
+            <span class="prop-label">Labels (no table)</span>
+            <input type="number" min="1" max="500" v-model.number="batchCount" />
+          </label>
+        </div>
+        <div class="batch-preview-row">
+          <div ref="batchPreviewHost" class="batch-preview"></div>
+          <div class="batch-info">
+            <div><strong>{{ batchTotal }}</strong> label{{ batchTotal === 1 ? "" : "s" }} to print<span v-if="batchHasData"> ({{ batchRows.length }} rows)</span></div>
+            <div v-for="(p, i) in batchProblems" :key="i" class="print-warn">{{ p }}</div>
+            <div v-if="batchTotal > 500" class="print-warn">Limit is 500 labels per run.</div>
+            <div v-if="!canBatchPrint" class="batch-hint">Connect a printer to print.</div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-icon" @click="batchOpen = false">Close</button>
+          <button class="btn-icon btn-primary" :disabled="!canBatchPrint || !batchTotal || batchTotal > 500 || batchProblems.length > 0" @click="startBatch">
+            Print {{ batchTotal }} label{{ batchTotal === 1 ? "" : "s" }}
+          </button>
+        </div>
+      </div>
+    </div>
+    <div v-if="showModes" class="modal-backdrop" role="dialog" aria-modal="true" @click.self="closeModes">
+      <div class="modal-card modes-card">
+        <div class="modes-head">
+          <div>
+            <div class="modal-title">Print modes</div>
+            <div class="modal-body modes-sub">
+              {{ modesKind === "lineart"
+                ? "This looks like line art or text: the sharp modes usually print best."
+                : modesKind === "photo"
+                  ? "This looks like a photo: dithering modes keep the tones."
+                  : "Rendering previews…" }}
+              Previews are at the size it prints.
+            </div>
+          </div>
+          <label class="prop-check">
+            <input type="checkbox" v-model="form.imageInvert" @change="onModesInvert" />
+            Invert
+          </label>
+        </div>
+        <div class="modes-grid">
+          <button
+            v-for="m in modePreviews"
+            :key="m.value"
+            class="mode-card"
+            :class="{ active: m.value === form.imageFilter }"
+            @click="applyMode(m.value)"
+          >
+            <img :src="m.src" :alt="m.label" />
+            <span class="mode-name">
+              {{ m.label }}
+              <span v-if="m.suggested" class="mode-badge">Suggested</span>
+            </span>
+            <span class="mode-hint">{{ m.hint }}</span>
+          </button>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-icon" @click="closeModes">Close</button>
         </div>
       </div>
     </div>
@@ -632,19 +756,219 @@
 </template>
 
 <script setup>
-import { computed, inject, onMounted, reactive, ref, watch } from "vue";
+import { computed, inject, nextTick, onMounted, reactive, ref, watch } from "vue";
 import LabelEditor from "./LabelEditor.vue";
+import { addCustomFont, customFonts } from "../lib/fonts.js";
+import { nowInfo, parseTable } from "../lib/batch.js";
+import { STARTERS, deleteTemplate, listTemplates, saveTemplate } from "../lib/templates.js";
+import { normalizeForPrinter, renderPreviewCanvas } from "../lib/render.js";
+import {
+  Copy as IconCopy,
+  Trash2 as IconTrash,
+  Undo as IconUndo,
+  Redo as IconRedo,
+  ArrowUp as IconArrowUp,
+  ArrowDown as IconArrowDown,
+  Download as IconDownload,
+  Upload as IconUpload,
+  Plus as IconPlus,
+} from "@respeak/lucide-motion-vue";
 import { PrinterContextKey } from "../printerContext.js";
 
 const context = inject(PrinterContextKey);
 if (!context) throw new Error("Printer context is missing");
 
-const { printThreshold, bitmap, labelSize } = context;
+const { printThreshold, bitmap, labelSize, batchOpen, renderer, runJob, printer, printerStatus } = context;
 
 const editorRef = ref(null);
 const selected = ref(null);
+const selectionCount = ref(0);
+const showRulers = ref(localStorage.getItem("lxprint.rulers") !== "off");
+watch(showRulers, (on) => localStorage.setItem("lxprint.rulers", on ? "on" : "off"));
+const alignTo = (mode) => editorRef.value?.alignSelected(mode);
+const spread = (axis) => editorRef.value?.distributeSelected(axis);
 const layerInfo = ref("--");
 const imageInput = ref(null);
+
+// ---- Templates ---------------------------------------------------------------
+const showTemplates = ref(false);
+const savedTemplates = ref([]);
+const starters = STARTERS;
+const tplName = ref("");
+const tplError = ref("");
+
+const refreshTemplates = async () => {
+  try {
+    savedTemplates.value = await listTemplates();
+  } catch (err) {
+    tplError.value = `Could not read saved templates: ${err?.message || err}`;
+  }
+};
+
+const prevDesign = ref(null);
+const readPrev = () => {
+  try {
+    const raw = localStorage.getItem("lxprint.design.v1.prev");
+    const d = raw ? JSON.parse(raw) : null;
+    prevDesign.value = d?.elements?.length ? d : null;
+  } catch {
+    prevDesign.value = null;
+  }
+};
+
+const restorePrev = async () => {
+  if (!prevDesign.value) return;
+  await loadTemplate({ labelSize: prevDesign.value.labelSize || "48x30", elements: prevDesign.value.elements });
+  localStorage.removeItem("lxprint.design.v1.prev");
+  prevDesign.value = null;
+};
+
+const openTemplates = async () => {
+  readPrev();
+  tplError.value = "";
+  showTemplates.value = true;
+  await refreshTemplates();
+};
+
+const makeThumb = () => {
+  const img = bitmap.value;
+  if (!img) return "";
+  const src = document.createElement("canvas");
+  src.width = img.width;
+  src.height = img.height;
+  src.getContext("2d").putImageData(img, 0, 0);
+  const scale = 140 / img.width;
+  const out = document.createElement("canvas");
+  out.width = 140;
+  out.height = Math.max(1, Math.round(img.height * scale));
+  out.getContext("2d").drawImage(src, 0, 0, out.width, out.height);
+  return out.toDataURL("image/png");
+};
+
+const saveCurrentTemplate = async () => {
+  const name = tplName.value.trim();
+  if (!name) return;
+  try {
+    const existing = savedTemplates.value.find((t) => t.name.toLowerCase() === name.toLowerCase());
+    await saveTemplate({
+      id: existing?.id,
+      name,
+      labelSize: labelSize.value,
+      elements: editorRef.value?.exportLayout() || [],
+      thumb: makeThumb(),
+    });
+    tplName.value = "";
+    tplError.value = "";
+    await refreshTemplates();
+  } catch (err) {
+    tplError.value = `Could not save: ${err?.message || err}`;
+  }
+};
+
+const loadTemplate = async (t) => {
+  labelSize.value = t.labelSize;
+  await nextTick();
+  // Deep copy so editing the loaded label never changes the stored template.
+  editorRef.value?.importLayout(JSON.parse(JSON.stringify(t.elements)));
+  showTemplates.value = false;
+};
+
+const removeTemplate = async (t) => {
+  try {
+    await deleteTemplate(t.id);
+    await refreshTemplates();
+  } catch (err) {
+    tplError.value = `Could not delete: ${err?.message || err}`;
+  }
+};
+
+// ---- Batch printing ----------------------------------------------------------
+const batchText = ref("");
+const batchStart = ref(1);
+const batchEach = ref(1);
+const batchCount = ref(10);
+const batchVars = ref({ names: [], usesBuiltin: false });
+const batchPreviewHost = ref(null);
+const batchProblems = ref([]);
+
+const batchTable = computed(() => parseTable(batchText.value));
+const batchRows = computed(() => batchTable.value.rows);
+const batchHeaderSet = computed(() => new Set(batchTable.value.headers.map((h) => h.toLowerCase())));
+const batchHasData = computed(() => batchRows.value.length > 0);
+const batchEachN = computed(() => Math.max(1, Math.min(99, Math.round(batchEach.value) || 1)));
+const batchLabels = computed(() =>
+  batchHasData.value ? batchRows.value.length : Math.max(0, Math.round(batchCount.value) || 0),
+);
+const batchTotal = computed(() => batchLabels.value * batchEachN.value);
+const canBatchPrint = computed(
+  () => !!printer.value && ["connected", "standby"].includes(printerStatus.state),
+);
+
+const rowAt = (i) => (batchHasData.value ? batchRows.value[i] : {});
+const infoAt = (i) => nowInfo((Number.isFinite(batchStart.value) ? batchStart.value : 1) + i);
+
+let batchTimer;
+const refreshBatch = () => {
+  clearTimeout(batchTimer);
+  batchTimer = setTimeout(async () => {
+    const r = renderer.value;
+    if (!batchOpen.value || !r) return;
+    batchVars.value = r.variablesInUse();
+    const problems = [];
+    const missing = batchHasData.value
+      ? batchVars.value.names.filter((v) => !batchHeaderSet.value.has(v.toLowerCase()))
+      : [];
+    if (missing.length) problems.push(`Column missing in the table: ${missing.join(", ")}`);
+    if (!batchHasData.value && batchVars.value.names.length) {
+      problems.push("This label uses variables. Paste a table with their columns.");
+    }
+    const seen = new Set();
+    for (let i = 0; i < batchLabels.value && seen.size < 5; i++) {
+      for (const p of r.checkRow(rowAt(i), infoAt(i))) {
+        const msg = `Row ${i + 1}: ${p}`;
+        if (!seen.has(msg)) seen.add(msg);
+      }
+    }
+    problems.push(...seen);
+    batchProblems.value = problems;
+    if (batchPreviewHost.value && batchLabels.value > 0) {
+      const img = await r.renderRow(rowAt(0), infoAt(0));
+      const canvas = renderPreviewCanvas(img, printer.value?.driverName || "lx");
+      canvas.className = "preview-canvas";
+      batchPreviewHost.value.replaceChildren(canvas);
+    } else batchPreviewHost.value?.replaceChildren();
+  }, 200);
+};
+
+watch([batchOpen, batchText, batchStart, batchEach, batchCount], refreshBatch);
+
+const startBatch = () => {
+  const r = renderer.value;
+  if (!r || !canBatchPrint.value) return;
+  const each = batchEachN.value;
+  const driver = printer.value?.driverName;
+  batchOpen.value = false;
+  runJob(batchTotal.value, async (i) => {
+    const rowIndex = Math.floor(i / each);
+    const img = await r.renderRow(rowAt(rowIndex), infoAt(rowIndex));
+    return normalizeForPrinter(img, driver);
+  });
+};
+const fontInput = ref(null);
+
+const onFontPicked = async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    const entry = await addCustomFont(file);
+    form.fontFamily = entry.family;
+    applyForm();
+  } catch (err) {
+    importErrorMessage.value = `That file is not a usable font: ${err?.message || err}`;
+    showImportError.value = true;
+  }
+};
 const jsonInput = ref(null);
 const lastDim = ref("width");
 const showImportConfirm = ref(false);
@@ -716,6 +1040,7 @@ const form = reactive({
   imageScale: 100,
   imageFilter: "threshold",
   imageBrightness: 0,
+  imageInvert: false,
   barcodeType: "CODE128",
   barcodeValue: "123456789012",
   qrValue: "https://example.com",
@@ -769,6 +1094,7 @@ const syncForm = (item) => {
     }
     form.imageFilter = item.imageFilter || imageFilterDefault.value;
     form.imageBrightness = Number.isFinite(item.imageBrightness) ? item.imageBrightness : 0;
+    form.imageInvert = !!item.imageInvert;
   } else {
     form.imageScale = 100;
   }
@@ -929,6 +1255,7 @@ const onHeightInput = () => {
 };
 
 const onSelectionChange = (payload) => {
+  selectionCount.value = payload ? payload.count || 1 : 0;
   if (!payload) {
     selected.value = null;
     layerInfo.value = "--";
@@ -989,6 +1316,12 @@ const exportJson = () => {
 const STORAGE_KEY = "lxprint.design.v1";
 let autosaveTimer = null;
 let restored = false;
+let restoreFailed = false;
+
+const PREV_KEY = "lxprint.design.v1.prev";
+const isBlankDesign = (d) =>
+  !d?.elements?.length ||
+  (d.elements.length === 1 && d.elements[0].type === "text" && d.elements[0].text === "New Text");
 
 const persistDesign = () => {
   if (!restored) return; // don't overwrite the saved design before we load it
@@ -998,7 +1331,22 @@ const persistDesign = () => {
       labelSize: labelSize.value,
       elements: editorRef.value?.exportLayout() || [],
     };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    const raw = JSON.stringify(payload);
+    // Safety net: if autosave is about to replace a real design with a smaller
+    // or blank one, keep the old one so it can be recovered from Templates.
+    const prevRaw = localStorage.getItem(STORAGE_KEY);
+    if (prevRaw && prevRaw !== raw) {
+      try {
+        const prev = JSON.parse(prevRaw);
+        const shrank = (prev.elements?.length || 0) > payload.elements.length;
+        if (!isBlankDesign(prev) && (shrank || isBlankDesign(payload))) {
+          localStorage.setItem(PREV_KEY, prevRaw);
+        }
+      } catch {
+        /* unreadable previous value: nothing to keep */
+      }
+    }
+    localStorage.setItem(STORAGE_KEY, raw);
   } catch (err) {
     console.warn("Autosave failed", err);
   }
@@ -1012,6 +1360,11 @@ const scheduleAutosave = () => {
 watch(labelSize, scheduleAutosave);
 
 onMounted(() => {
+  renderer.value = {
+    variablesInUse: () => editorRef.value.variablesInUse(),
+    checkRow: (row, info) => editorRef.value.checkRow(row, info),
+    renderRow: (row, info) => editorRef.value.renderRow(row, info),
+  };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -1023,8 +1376,12 @@ onMounted(() => {
     }
   } catch (err) {
     console.warn("Failed to restore saved design", err);
+    restoreFailed = true;
+    importErrorMessage.value =
+      "Your saved design could not be read. Autosave is paused so it is not overwritten; export or reload to retry.";
+    showImportError.value = true;
   } finally {
-    restored = true;
+    restored = !restoreFailed;
   }
 });
 
@@ -1036,21 +1393,26 @@ const onImagePicked = (event) => {
     const src = reader.result;
     if (typeof src === "string") {
       const filter = imageFilterDefault.value;
-      const result = await convertToBw(src, filter, printThreshold.value, 0);
-      const bwSrc = result.src;
+      const natural = await imageSize(src);
       const scale = Math.min(
-        labelWidthPx.value / result.width,
-        labelHeightPx.value / result.height,
+        labelWidthPx.value / natural.width,
+        labelHeightPx.value / natural.height,
       );
       const size = {
-        width: Math.max(10, Math.round(result.width * scale)),
-        height: Math.max(10, Math.round(result.height * scale)),
+        width: Math.max(10, Math.round(natural.width * scale)),
+        height: Math.max(10, Math.round(natural.height * scale)),
       };
+      // Convert at the size it will print, so what you see is what comes out.
+      const result = await convertToBw(src, filter, printThreshold.value, 0, {
+        targetWidth: size.width,
+        targetHeight: size.height,
+      });
       editorRef.value?.addImage({
-        src: bwSrc,
+        src: result.src,
         originalSrc: src,
         imageFilter: filter,
         imageBrightness: 0,
+        imageInvert: false,
         ...size,
       });
     }
@@ -1413,13 +1775,38 @@ const KERNEL_SIERRA_LITE = {
   ],
 };
 
-const convertToBw = (src, filter, threshold, brightness) =>
+// Small seeded PRNG so "Noise dither" gives the same result every time.
+const seededRandom = (seed) => () => {
+  seed |= 0;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const imageSize = (src) =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () =>
+      resolve({
+        width: img.naturalWidth || img.width || 1,
+        height: img.naturalHeight || img.height || 1,
+      });
+    img.onerror = () => resolve({ width: 1, height: 1 });
+    img.src = src;
+  });
+
+// opts: { invert, targetWidth, targetHeight }. With a target size the image is
+// resampled to it BEFORE dithering, so every dot is a real printed dot.
+const convertToBw = (src, filter, threshold, brightness, opts = {}) =>
   new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth || img.width || 1;
-      canvas.height = img.naturalHeight || img.height || 1;
+      const naturalW = img.naturalWidth || img.width || 1;
+      const naturalH = img.naturalHeight || img.height || 1;
+      canvas.width = Math.max(1, Math.round(opts.targetWidth || naturalW));
+      canvas.height = Math.max(1, Math.round(opts.targetHeight || naturalH));
       const sourceWidth = canvas.width;
       const sourceHeight = canvas.height;
       const ctx = canvas.getContext("2d");
@@ -1427,7 +1814,11 @@ const convertToBw = (src, filter, threshold, brightness) =>
         resolve({ src, width: sourceWidth, height: sourceHeight });
         return;
       }
-      ctx.drawImage(img, 0, 0);
+      // Transparent areas print as white, not black.
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const w = canvas.width;
       const h = canvas.height;
@@ -1438,7 +1829,8 @@ const convertToBw = (src, filter, threshold, brightness) =>
         const r = pixels[i];
         const g = pixels[i + 1];
         const b = pixels[i + 2];
-        lum[i / 4] = clampByte(0.2126 * r + 0.7152 * g + 0.0722 * b + bright);
+        const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        lum[i / 4] = clampByte((opts.invert ? 255 - y : y) + bright);
       }
 
       const thr = clampByte(Number.isFinite(threshold) ? threshold : 128);
@@ -1467,8 +1859,9 @@ const convertToBw = (src, filter, threshold, brightness) =>
       } else if (filter === "halftone") {
         orderedDither(pixels, lum, w, h, HALFTONE4, thr);
       } else if (filter === "noise") {
+        const rand = seededRandom(1337);
         for (let i = 0; i < lum.length; i++) {
-          const jitter = (Math.random() * 2 - 1) * 32;
+          const jitter = (rand() * 2 - 1) * 32;
           const bw = lum[i] + jitter < thr ? 0 : 255;
           const p = i * 4;
           pixels[p] = bw;
@@ -1499,13 +1892,127 @@ const onImageFilterChange = async () => {
   const filter = form.imageFilter;
   const brightness = Number.isFinite(form.imageBrightness) ? form.imageBrightness : 0;
   const originalSrc = item.originalSrc || item.src;
-  const result = await convertToBw(originalSrc, filter, printThreshold.value, brightness);
+  const invert = !!form.imageInvert;
+  const result = await convertToBw(originalSrc, filter, printThreshold.value, brightness, {
+    invert,
+    targetWidth: Math.round(item.width),
+    targetHeight: Math.round(item.height),
+  });
   const bwSrc = result.src;
   editorRef.value?.updateSelected({
     src: bwSrc,
     originalSrc,
     imageFilter: filter,
     imageBrightness: brightness,
+    imageInvert: invert,
   });
+};
+
+// ---- Compare print modes ---------------------------------------------------
+const modeHints = {
+  threshold: "Hard black or white. Logos, text, line art.",
+  otsu: "Threshold picked from the image. Scans, documents.",
+  sauvola: "Adapts to uneven light. Photos of paper.",
+  niblack: "Local threshold, noisy on flat areas.",
+  floyd: "Smooth tones. Photos.",
+  atkinson: "Keeps contrast, lighter shadows. Photos.",
+  jjn: "Very smooth, soft grain.",
+  stucki: "Smooth and sharp.",
+  burkes: "Fast, fine grain.",
+  sierra: "Smooth, close to Floyd.",
+  sierra2: "A lighter Sierra.",
+  sierraLite: "Fastest, coarser grain.",
+  bayer: "Regular pattern, 4x4. Flat graphics.",
+  bayer8: "Regular pattern, 8x8. More tones.",
+  bluenoise: "Even grain without lines. Photos.",
+  halftone: "Dot screen, like newsprint.",
+  noise: "Random grain, fixed seed.",
+};
+
+const showModes = ref(false);
+const modesKind = ref("");
+const modePreviews = ref([]);
+
+// Line art has almost only dark and light pixels; photos have many mid-tones.
+const detectImageKind = async (src) => {
+  const { width, height } = await imageSize(src);
+  const scale = Math.min(1, 160 / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  const img = new Image();
+  await new Promise((resolve) => {
+    img.onload = resolve;
+    img.onerror = resolve;
+    img.src = src;
+  });
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  const px = ctx.getImageData(0, 0, w, h).data;
+  let mid = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const y = 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+    if (y > 50 && y < 205) mid++;
+  }
+  return mid / (px.length / 4) < 0.2 ? "lineart" : "photo";
+};
+
+const suggestedModes = {
+  lineart: ["threshold", "otsu", "sauvola"],
+  photo: ["floyd", "atkinson", "bluenoise"],
+};
+
+const refreshModePreviews = async () => {
+  const item = editorRef.value?.getSelected();
+  if (!item) return;
+  const originalSrc = item.originalSrc || item.src;
+  const brightness = Number.isFinite(form.imageBrightness) ? form.imageBrightness : 0;
+  const opts = {
+    invert: !!form.imageInvert,
+    targetWidth: Math.round(item.width),
+    targetHeight: Math.round(item.height),
+  };
+  if (!modesKind.value) modesKind.value = await detectImageKind(originalSrc);
+  const suggested = suggestedModes[modesKind.value] || [];
+  const out = [];
+  for (const opt of imageFilterOptions) {
+    const r = await convertToBw(originalSrc, opt.value, printThreshold.value, brightness, opts);
+    out.push({
+      value: opt.value,
+      label: opt.label,
+      hint: modeHints[opt.value] || "",
+      suggested: suggested.includes(opt.value),
+      src: r.src,
+    });
+    if (!showModes.value) return; // closed while rendering
+  }
+  modePreviews.value = out;
+};
+
+const openModeCompare = async () => {
+  if (!selected.value || selected.value.type !== "image") return;
+  modesKind.value = "";
+  modePreviews.value = [];
+  showModes.value = true;
+  await refreshModePreviews();
+};
+
+const closeModes = () => {
+  showModes.value = false;
+};
+
+const applyMode = async (value) => {
+  form.imageFilter = value;
+  await onImageFilterChange();
+  showModes.value = false;
+};
+
+const onModesInvert = async () => {
+  await onImageFilterChange();
+  await refreshModePreviews();
 };
 </script>

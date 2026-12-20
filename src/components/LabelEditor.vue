@@ -13,6 +13,7 @@
         }"
         @mousedown="onStageMouseDown"
         @touchstart="onStageMouseDown"
+        @mousemove="onStageMouseMove"
       >
         <v-layer>
           <v-group :config="{ x: stagePadding, y: stagePadding, name: 'contentGroup' }">
@@ -23,7 +24,7 @@
                 width,
                 height,
                 fill: '#ffffff',
-                cornerRadius: 12,
+                cornerRadius: 2,
                 listening: false,
               }"
             />
@@ -122,13 +123,20 @@
           </v-group>
         </v-layer>
         <v-layer :config="{ listening: false }">
+          <v-shape v-if="rulers" :config="{ sceneFunc: drawRulers, listening: false, stroke: '#6f6a5e', strokeWidth: 1 / zoom }" />
+          <!-- Soft shadow under the sheet. The label area itself is cut out
+               again so it never ends up in the exported bitmap. -->
           <v-rect
             :config="{
-              x: 0,
-              y: 0,
-              width: baseStageWidth,
-              height: baseStageHeight,
-              fill: 'rgba(0, 0, 0, 0.35)',
+              x: stagePadding,
+              y: stagePadding,
+              width,
+              height,
+              fill: '#000000',
+              shadowColor: '#000000',
+              shadowBlur: 28,
+              shadowOffsetY: 8,
+              shadowOpacity: 0.55,
             }"
           />
           <v-rect
@@ -141,6 +149,23 @@
               globalCompositeOperation: 'destination-out',
             }"
           />
+        </v-layer>
+        <v-layer :config="{ listening: false }">
+          <v-group :config="{ x: stagePadding, y: stagePadding }">
+            <v-rect
+              v-if="marquee"
+              :config="{
+                x: marquee.x,
+                y: marquee.y,
+                width: marquee.width,
+                height: marquee.height,
+                fill: 'rgba(242, 169, 59, 0.12)',
+                stroke: '#f2a93b',
+                strokeWidth: 1 / zoom,
+                dash: [4 / zoom, 3 / zoom],
+              }"
+            />
+          </v-group>
         </v-layer>
         <v-layer>
           <v-transformer
@@ -159,11 +184,14 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue"
 import Konva from "konva";
 import JsBarcode from "jsbarcode";
 import QRCode from "qrcode";
+import { fontsVersion, loadBundledFonts, restoreCustomFonts } from "../lib/fonts.js";
+import { extractVariables, substitute } from "../lib/batch.js";
 
 const props = defineProps({
   width: { type: Number, required: true },
   height: { type: Number, required: true },
   zoom: { type: Number, default: 1 },
+  rulers: { type: Boolean, default: true },
 });
 
 const emit = defineEmits([
@@ -176,6 +204,13 @@ const stageRef = ref(null);
 const transformerRef = ref(null);
 const elements = ref([]);
 const selectedId = ref(null);
+// Extra selected ids besides the primary one (shift-click / marquee / Ctrl+A).
+const extraIds = ref([]);
+const allIds = computed(() => [selectedId.value, ...extraIds.value].filter(Boolean));
+const marquee = ref(null);
+let marqueeStart = null;
+let clipboard = [];
+let pasteCount = 0;
 const imageCache = new Map();
 const stagePadding = 80;
 
@@ -209,6 +244,12 @@ const transformerConfig = {
     "bottom-center",
   ],
   ignoreStroke: true,
+  borderStroke: "#f2a93b",
+  anchorStroke: "#f2a93b",
+  anchorFill: "#141311",
+  anchorSize: 9,
+  anchorCornerRadius: 2,
+  rotateAnchorOffset: 24,
   clipDuringTransform: false,
   boundBoxFunc: (oldBox, newBox) => {
     const isLine =
@@ -239,6 +280,7 @@ const restoreHistory = (index) => {
   historyIndex.value = index;
   elements.value = cloneElements(history.value[index]);
   selectedId.value = null;
+  extraIds.value = [];
   syncTransformer();
   nextTick(emitBitmap);
 };
@@ -246,6 +288,7 @@ const restoreHistory = (index) => {
 const addElement = (item) => {
   elements.value = [...elements.value, item];
   selectedId.value = item.id;
+  extraIds.value = [];
   commitHistory();
   nextTick(() => {
     syncTransformer();
@@ -395,6 +438,7 @@ const addImage = (payload, size) => {
     originalSrc: isObject ? payload.originalSrc || src : src,
     imageFilter: isObject ? payload.imageFilter || "threshold" : "threshold",
     imageBrightness: isObject && Number.isFinite(payload.imageBrightness) ? payload.imageBrightness : 0,
+    imageInvert: isObject ? !!payload.imageInvert : false,
     lockAspect: true,
     aspect: width / height,
     rotation: 0,
@@ -518,6 +562,7 @@ const normalizeElement = (item) => {
       originalSrc: item.originalSrc || item.src || "",
       imageFilter: item.imageFilter || "threshold",
       imageBrightness: Number.isFinite(item.imageBrightness) ? item.imageBrightness : 0,
+      imageInvert: !!item.imageInvert,
       lockAspect: item.lockAspect !== false,
       aspect: Number.isFinite(item.aspect)
         ? item.aspect
@@ -534,21 +579,148 @@ const normalizeElement = (item) => {
 
 const deleteSelected = () => {
   if (!selectedId.value) return;
-  elements.value = elements.value.filter((item) => item.id !== selectedId.value);
+  const gone = new Set(allIds.value);
+  elements.value = elements.value.filter((item) => !gone.has(item.id));
   selectedId.value = null;
+  extraIds.value = [];
   commitHistory();
   syncTransformer();
   emitSelection();
   nextTick(emitBitmap);
 };
 
-const duplicateSelected = () => {
-  const item = elements.value.find((x) => x.id === selectedId.value);
-  if (!item) return;
-  const copy = { ...cloneElements(item), id: crypto.randomUUID() };
-  copy.x += 12;
-  copy.y += 12;
-  addElement(copy);
+// Adds copies of items (new ids, offset) and selects them all.
+const addCopies = (items, offset) => {
+  const copies = items.map((item) => ({
+    ...cloneElements(item),
+    id: crypto.randomUUID(),
+    x: item.x + offset,
+    y: item.y + offset,
+  }));
+  if (!copies.length) return;
+  elements.value = [...elements.value, ...copies];
+  selectedId.value = copies[copies.length - 1].id;
+  extraIds.value = copies.slice(0, -1).map((c) => c.id);
+  commitHistory();
+  nextTick(() => {
+    copies.forEach((c) => {
+      if (["image", "barcode", "qrcode"].includes(c.type)) {
+        imageCache.delete(c.id);
+        ensureImage(c);
+      }
+    });
+    syncTransformer();
+    emitBitmap();
+    emitSelection();
+  });
+};
+
+const selectedItems = () =>
+  allIds.value.map((id) => elements.value.find((x) => x.id === id)).filter(Boolean);
+
+const duplicateSelected = () => addCopies(selectedItems(), 12);
+
+const copySelected = () => {
+  clipboard = cloneElements(selectedItems());
+  pasteCount = 0;
+};
+
+const pasteClipboard = () => {
+  if (!clipboard.length) return;
+  pasteCount += 1;
+  addCopies(clipboard, 14 * pasteCount);
+};
+
+const selectAll = () => {
+  const ids = elements.value.map((x) => x.id);
+  selectedId.value = ids[ids.length - 1] || null;
+  extraIds.value = ids.slice(0, -1);
+  nextTick(() => {
+    syncTransformer();
+    emitSelection();
+  });
+};
+
+const clearSelection = () => {
+  selectedId.value = null;
+  extraIds.value = [];
+  clearGuides();
+  syncTransformer();
+  emitSelection();
+};
+
+// ---- Align / distribute (relative to the label, or to the selection) ----------
+const nodeRect = (id, content) => {
+  const stage = stageRef.value?.getStage();
+  const node = stage?.findOne(`#${id}`);
+  return node ? node.getClientRect({ relativeTo: content }) : null;
+};
+
+const moveItemsBy = (moves) => {
+  moves.forEach(({ item, dx, dy }) => {
+    if (dx || dy) updateItem(item, { x: item.x + dx, y: item.y + dy }, false);
+  });
+  commitHistory();
+  nextTick(() => {
+    syncTransformer();
+    emitBitmap();
+    emitSelection();
+  });
+};
+
+const alignSelected = (mode) => {
+  const content = getContentGroup();
+  const entries = selectedItems()
+    .map((item) => ({ item, r: nodeRect(item.id, content) }))
+    .filter((e) => e.r);
+  if (!entries.length || !content) return;
+  let box;
+  if (entries.length === 1) {
+    box = { x: 0, y: 0, w: props.width, h: props.height };
+  } else {
+    const x1 = Math.min(...entries.map((e) => e.r.x));
+    const y1 = Math.min(...entries.map((e) => e.r.y));
+    const x2 = Math.max(...entries.map((e) => e.r.x + e.r.width));
+    const y2 = Math.max(...entries.map((e) => e.r.y + e.r.height));
+    box = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  }
+  moveItemsBy(
+    entries.map(({ item, r }) => {
+      let dx = 0;
+      let dy = 0;
+      if (mode === "left") dx = box.x - r.x;
+      if (mode === "hcenter") dx = box.x + box.w / 2 - (r.x + r.width / 2);
+      if (mode === "right") dx = box.x + box.w - (r.x + r.width);
+      if (mode === "top") dy = box.y - r.y;
+      if (mode === "vmiddle") dy = box.y + box.h / 2 - (r.y + r.height / 2);
+      if (mode === "bottom") dy = box.y + box.h - (r.y + r.height);
+      return { item, dx, dy };
+    }),
+  );
+};
+
+const distributeSelected = (axis) => {
+  const content = getContentGroup();
+  const entries = selectedItems()
+    .map((item) => ({ item, r: nodeRect(item.id, content) }))
+    .filter((e) => e.r);
+  if (entries.length < 3 || !content) return;
+  const pos = axis === "h" ? "x" : "y";
+  const size = axis === "h" ? "width" : "height";
+  entries.sort((a, b) => a.r[pos] - b.r[pos]);
+  const first = entries[0].r[pos];
+  const last = entries[entries.length - 1].r;
+  const span = last[pos] + last[size] - first;
+  const used = entries.reduce((sum, e) => sum + e.r[size], 0);
+  const gap = (span - used) / (entries.length - 1);
+  let cursor = first;
+  moveItemsBy(
+    entries.map(({ item, r }) => {
+      const delta = cursor - r[pos];
+      cursor += r[size] + gap;
+      return axis === "h" ? { item, dx: delta, dy: 0 } : { item, dx: 0, dy: delta };
+    }),
+  );
 };
 
 const raiseSelected = () => {
@@ -589,26 +761,100 @@ const emitSelection = () => {
     item: { ...item },
     index: index + 1,
     total: elements.value.length,
+    count: allIds.value.length,
   });
 };
 
 const selectItem = (item, evt) => {
   evt.cancelBubble = true;
-  selectedId.value = item.id;
+  const multiKey = evt.evt?.shiftKey || evt.evt?.ctrlKey || evt.evt?.metaKey;
+  if (multiKey) {
+    // Toggle this item in the selection.
+    if (allIds.value.includes(item.id)) {
+      const rest = allIds.value.filter((id) => id !== item.id);
+      selectedId.value = rest[rest.length - 1] || null;
+      extraIds.value = rest.slice(0, -1);
+    } else {
+      if (selectedId.value) extraIds.value = [...extraIds.value, selectedId.value];
+      selectedId.value = item.id;
+    }
+  } else if (!allIds.value.includes(item.id)) {
+    selectedId.value = item.id;
+    extraIds.value = [];
+  } else {
+    // Clicking a member of a multi-selection keeps it, so it can be dragged.
+    extraIds.value = allIds.value.filter((id) => id !== item.id);
+    selectedId.value = item.id;
+  }
   nextTick(() => {
     syncTransformer();
     emitSelection();
   });
 };
 
+const contentPoint = () => {
+  const stage = stageRef.value?.getStage();
+  const p = stage?.getPointerPosition();
+  if (!p) return null;
+  return { x: p.x / zoom.value - stagePadding, y: p.y / zoom.value - stagePadding };
+};
+
 const onStageMouseDown = (evt) => {
   const stage = evt.target.getStage();
   if (evt.target === stage) {
-    selectedId.value = null;
+    const additive = evt.evt?.shiftKey;
+    if (!additive) {
+      selectedId.value = null;
+      extraIds.value = [];
+    }
     clearGuides();
     syncTransformer();
     emitSelection();
+    // Start a rubber-band selection.
+    marqueeStart = contentPoint();
+    window.addEventListener("mouseup", onStageMouseUp, { once: true });
   }
+};
+
+const onStageMouseMove = () => {
+  if (!marqueeStart) return;
+  const p = contentPoint();
+  if (!p) return;
+  marquee.value = {
+    x: Math.min(marqueeStart.x, p.x),
+    y: Math.min(marqueeStart.y, p.y),
+    width: Math.abs(p.x - marqueeStart.x),
+    height: Math.abs(p.y - marqueeStart.y),
+  };
+};
+
+const onStageMouseUp = () => {
+  const box = marquee.value;
+  marqueeStart = null;
+  marquee.value = null;
+  if (!box || box.width < 4 || box.height < 4) return;
+  const content = getContentGroup();
+  const hit = elements.value
+    .filter((el) => {
+      const r = nodeRect(el.id, content);
+      return (
+        r &&
+        r.x < box.x + box.width &&
+        r.x + r.width > box.x &&
+        r.y < box.y + box.height &&
+        r.y + r.height > box.y
+      );
+    })
+    .map((el) => el.id);
+  if (!hit.length) return;
+  const keep = allIds.value.filter((id) => !hit.includes(id));
+  const ids = [...keep, ...hit];
+  selectedId.value = ids[ids.length - 1];
+  extraIds.value = ids.slice(0, -1);
+  nextTick(() => {
+    syncTransformer();
+    emitSelection();
+  });
 };
 
 const syncTransformer = () => {
@@ -616,7 +862,8 @@ const syncTransformer = () => {
   const stage = stageRef.value?.getStage();
   if (!transformer || !stage) return;
   const selectedNode = selectedId.value ? stage.findOne(`#${selectedId.value}`) : null;
-  transformer.nodes(selectedNode ? [selectedNode] : []);
+  const nodes = allIds.value.map((id) => stage.findOne(`#${id}`)).filter(Boolean);
+  transformer.nodes(nodes);
   const item = elements.value.find((x) => x.id === selectedId.value);
   if (item && item.type === "image") {
     transformer.keepRatio(item.lockAspect !== false);
@@ -655,13 +902,46 @@ const updateItem = (item, updates, commit = true) => {
   }
 };
 
+let dragOrigin = null;
+
 const onDragEnd = (item, evt) => {
+  if (dragOrigin && extraIds.value.length) {
+    const stage = stageRef.value?.getStage();
+    extraIds.value.forEach((id) => {
+      const other = elements.value.find((x) => x.id === id);
+      const node = stage?.findOne(`#${id}`);
+      if (other && node) updateItem(other, { x: node.x(), y: node.y() }, false);
+    });
+  }
+  dragOrigin = null;
   updateItem(item, { x: evt.target.x(), y: evt.target.y() });
   clearGuides();
 };
 
 const onDragMove = (item, evt) => {
   const node = evt.target;
+  if (extraIds.value.length && allIds.value.includes(item.id)) {
+    // Moving a group: the others follow by the same distance (no snapping).
+    const stage = stageRef.value?.getStage();
+    if (!dragOrigin) {
+      dragOrigin = { start: { x: node.x(), y: node.y() }, others: {} };
+      extraIds.value.forEach((id) => {
+        const n = stage?.findOne(`#${id}`);
+        if (n) dragOrigin.others[id] = { x: n.x(), y: n.y() };
+      });
+    }
+    const dx = node.x() - dragOrigin.start.x;
+    const dy = node.y() - dragOrigin.start.y;
+    Object.entries(dragOrigin.others).forEach(([id, o]) => {
+      const n = stage?.findOne(`#${id}`);
+      if (n) {
+        n.x(o.x + dx);
+        n.y(o.y + dy);
+      }
+    });
+    updateItem(item, { x: node.x(), y: node.y() }, false);
+    return;
+  }
   applySnap(node, item.id);
   updateItem(item, { x: node.x(), y: node.y() }, false);
 };
@@ -742,7 +1022,7 @@ const clearGuides = () => {
 const guideConfig = (g) => {
   const strokeWidth = 1 / zoom.value;
   const base = {
-    stroke: "#ff2d8b",
+    stroke: "#5ec6d6",
     strokeWidth,
     dash: [4 / zoom.value, 4 / zoom.value],
     listening: false,
@@ -994,6 +1274,30 @@ const onKeyDown = (event) => {
   const cmd = event.metaKey || event.ctrlKey;
   const key = event.key.toLowerCase();
 
+  if (cmd && key === "c") {
+    if (!selectedId.value) return;
+    event.preventDefault();
+    copySelected();
+    return;
+  }
+
+  if (cmd && key === "v") {
+    event.preventDefault();
+    pasteClipboard();
+    return;
+  }
+
+  if (cmd && key === "a") {
+    event.preventDefault();
+    selectAll();
+    return;
+  }
+
+  if (key === "escape") {
+    clearSelection();
+    return;
+  }
+
   if (cmd && key === "z") {
     event.preventDefault();
     if (event.shiftKey) redo();
@@ -1015,8 +1319,8 @@ const onKeyDown = (event) => {
 
   if (["arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     event.preventDefault();
-    const item = elements.value.find((x) => x.id === selectedId.value);
-    if (!item) return;
+    const items = selectedItems();
+    if (!items.length) return;
     const step = event.shiftKey ? 10 : 1;
     const delta = {
       arrowup: { x: 0, y: -step },
@@ -1024,13 +1328,30 @@ const onKeyDown = (event) => {
       arrowleft: { x: -step, y: 0 },
       arrowright: { x: step, y: 0 },
     }[key];
-    updateItem(item, { x: item.x + delta.x, y: item.y + delta.y });
-    commitHistory();
-    emitBitmap();
+    moveItemsBy(items.map((item) => ({ item, dx: delta.x, dy: delta.y })));
   }
 };
 
+// Konva measures text with whatever font is loaded at that moment, so redraw
+// the text once the real fonts are in.
+const refreshText = async () => {
+  await nextTick();
+  const stage = stageRef.value?.getStage();
+  if (!stage) return;
+  stage.find("Text").forEach((node) => {
+    const family = node.fontFamily();
+    node.fontFamily("__refresh__");
+    node.fontFamily(family);
+  });
+  stage.batchDraw();
+  await nextTick();
+  emitBitmap();
+};
+
+watch(fontsVersion, refreshText);
+
 onMounted(() => {
+  Promise.all([loadBundledFonts(), restoreCustomFonts()]).then(refreshText);
   if (!elements.value.length) addText();
   nextTick(() => {
     commitHistory();
@@ -1074,7 +1395,135 @@ watch(
   { deep: true },
 );
 
+// ---- Rulers in millimetres (8 dots per mm), drawn in the padding around the label
+const DOTS_PER_MM = 8;
+const drawRulers = (ctx, shape) => {
+  const z = zoom.value;
+  const maxMmX = Math.floor(props.width / DOTS_PER_MM);
+  const maxMmY = Math.floor(props.height / DOTS_PER_MM);
+  ctx.beginPath();
+  for (let mm = 0; mm <= maxMmX; mm++) {
+    const x = stagePadding + mm * DOTS_PER_MM;
+    const len = (mm % 10 === 0 ? 9 : mm % 5 === 0 ? 6 : 3) / z;
+    ctx.moveTo(x, stagePadding - 8 / z);
+    ctx.lineTo(x, stagePadding - 8 / z - len);
+  }
+  for (let mm = 0; mm <= maxMmY; mm++) {
+    const y = stagePadding + mm * DOTS_PER_MM;
+    const len = (mm % 10 === 0 ? 9 : mm % 5 === 0 ? 6 : 3) / z;
+    ctx.moveTo(stagePadding - 8 / z, y);
+    ctx.lineTo(stagePadding - 8 / z - len, y);
+  }
+  ctx.strokeShape(shape);
+  ctx.setAttr("fillStyle", "#8e887b");
+  ctx.setAttr("font", `${10 / z}px "IBM Plex Mono", monospace`);
+  ctx.setAttr("textAlign", "center");
+  for (let mm = 0; mm <= maxMmX; mm += 10) {
+    ctx.fillText(String(mm), stagePadding + mm * DOTS_PER_MM, stagePadding - 22 / z);
+  }
+  ctx.setAttr("textAlign", "right");
+  for (let mm = 10; mm <= maxMmY; mm += 10) {
+    ctx.fillText(String(mm), stagePadding - 22 / z, stagePadding + mm * DOTS_PER_MM + 3 / z);
+  }
+  ctx.setAttr("textAlign", "left");
+  ctx.fillText("mm", stagePadding + 4 / z, stagePadding - 22 / z - 12 / z);
+};
+
+// ---- Offscreen rendering (batch printing) ----------------------------------
+// Draws a COPY of the layout on a detached stage using the same config
+// builders as the editor, so history, selection and autosave are untouched.
+const loadImg = (src) =>
+  new Promise((resolve) => {
+    if (!src) return resolve(null);
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+const renderItems = async (items) => {
+  const host = document.createElement("div");
+  const stage = new Konva.Stage({ container: host, width: props.width, height: props.height });
+  const layer = new Konva.Layer();
+  stage.add(layer);
+  layer.add(new Konva.Rect({ x: 0, y: 0, width: props.width, height: props.height, fill: "#ffffff" }));
+  for (const item of items) {
+    if (item.type === "text") {
+      const group = new Konva.Group({
+        x: item.x,
+        y: item.y,
+        rotation: item.rotation || 0,
+        clipX: item.clip ? 0 : undefined,
+        clipY: item.clip ? 0 : undefined,
+        clipWidth: item.clip ? item.width : undefined,
+        clipHeight: item.clip ? item.height : undefined,
+      });
+      if (item.bgFill && item.bgFill !== "transparent") {
+        group.add(new Konva.Rect({ x: 0, y: 0, width: item.width, height: item.height, fill: item.bgFill, cornerRadius: 4 }));
+      }
+      group.add(new Konva.Text(textConfig(item)));
+      layer.add(group);
+    } else if (item.type === "rect") {
+      layer.add(new Konva.Rect({ ...rectConfig(item), draggable: false }));
+    } else if (item.type === "ellipse") {
+      layer.add(new Konva.Ellipse({ ...ellipseConfig(item), draggable: false }));
+    } else if (item.type === "line") {
+      layer.add(new Konva.Line({ ...lineConfig(item), draggable: false }));
+    } else if (["image", "barcode", "qrcode"].includes(item.type)) {
+      const img = await loadImg(item.src);
+      if (img) layer.add(new Konva.Image({ ...imageConfig(item), image: img, draggable: false }));
+    }
+  }
+  layer.draw();
+  const canvas = stage.toCanvas({ pixelRatio: 1 });
+  const out = document.createElement("canvas");
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, 0, 0);
+  const data = ctx.getImageData(0, 0, out.width, out.height);
+  stage.destroy();
+  return data;
+};
+
+// Copy of the elements with {{variables}} replaced. Barcode/QR images are
+// rebuilt from the substituted value; invalid values are reported, not hidden.
+const materialize = (row, info) => {
+  const problems = [];
+  const items = elements.value.map((raw) => {
+    const item = { ...raw };
+    if (item.type === "text") item.text = substitute(item.text, row, info);
+    if (item.type === "barcode") {
+      item.barcodeValue = substitute(item.barcodeValue, row, info);
+      item.src = buildBarcodeDataUrl(item.barcodeValue, item.barcodeType);
+      if (!item.src) problems.push(`Barcode value "${item.barcodeValue}" is not valid for ${item.barcodeType}`);
+    }
+    if (item.type === "qrcode") {
+      item.qrValue = substitute(item.qrValue, row, info);
+      item.src = buildQrDataUrl(item.qrValue, item.qrEcLevel);
+      if (!item.src) problems.push(`QR value is too long: "${String(item.qrValue).slice(0, 30)}"`);
+    }
+    return item;
+  });
+  return { items, problems };
+};
+
+const variablesInUse = () =>
+  extractVariables(
+    elements.value.flatMap((it) => [it.text, it.barcodeValue, it.qrValue]),
+  );
+
 defineExpose({
+  alignSelected,
+  distributeSelected,
+  copySelected,
+  pasteClipboard,
+  selectAll,
+  variablesInUse,
+  checkRow: (row, info) => materialize(row, info).problems,
+  renderRow: async (row, info) => renderItems(materialize(row, info).items),
   addText,
   addRect,
   addEllipse,
